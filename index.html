@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Free Bus Tracker - Real-Time Transit with OpenStreetMap</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <div class="header__content">
+                <h1 class="header__title">🚌 Free Bus Tracker</h1>
+                <div class="header__location">
+                    <span id="location-status">📍 Location not detected</span>
+                    <button class="btn btn--secondary btn--sm" id="location-accuracy" title="Location accuracy" style="display: none;">±0m</button>
+                </div>
+                <div class="header__status">
+                    <span class="status status--info" id="connection-status">Ready</span>
+                    <button class="btn btn--secondary btn--sm" id="refresh-btn" title="Refresh data">↻</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="container">
+            <!-- Search Section -->
+            <section class="search-section">
+                <div class="search-container">
+                    <div class="search-group">
+                        <input type="text" id="destination-search" class="form-control" placeholder="Search destinations (e.g., Central Station, Airport, Mall)" autocomplete="off">
+                        <button class="btn btn--primary" id="search-btn">Find Routes</button>
+                    </div>
+                    <div class="location-group">
+                        <button class="btn btn--primary" id="detect-location-btn">📍 Enable Location</button>
+                        <button class="btn btn--secondary" id="refresh-location-btn" style="display: none;" title="Update location">🎯</button>
+                    </div>
+                </div>
+                <div class="search-suggestions" id="search-suggestions" style="display: none;"></div>
+            </section>
+
+            <div class="app-layout">
+                <!-- Left Panel - Nearby Bus Stops -->
+                <aside class="stops-panel">
+                    <div class="panel-header">
+                        <h2 class="section-title">
+                            <span>Nearby Bus Stops</span>
+                            <span class="stops-count" id="stops-count">0 found</span>
+                        </h2>
+                        <div class="search-radius">
+                            <label class="form-label">Search radius:</label>
+                            <select class="form-control form-control--sm" id="radius-select">
+                                <option value="500">500m</option>
+                                <option value="1000" selected>1km</option>
+                                <option value="2000">2km</option>
+                                <option value="5000">5km</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="stops-list" id="stops-list">
+                        <div class="empty-state">
+                            <div class="empty-state__icon">📍</div>
+                            <h3>Enable Location Access</h3>
+                            <p>Allow location access to find nearby bus stops using free OpenStreetMap data</p>
+                            <button class="btn btn--primary" onclick="document.getElementById('detect-location-btn').click()">
+                                Enable Location
+                            </button>
+                        </div>
+                    </div>
+                </aside>
+
+                <!-- Center - OpenStreetMap -->
+                <section class="map-section">
+                    <div class="map-header">
+                        <h2 class="section-title">Live Transit Map</h2>
+                        <div class="map-controls">
+                            <button class="btn btn--secondary btn--sm" id="center-location" title="Center on my location">🎯</button>
+                            <button class="btn btn--secondary btn--sm" id="toggle-markers" title="Toggle bus stop markers">🚏</button>
+                            <button class="btn btn--secondary btn--sm" id="fullscreen-map" title="Toggle fullscreen">⛶</button>
+                        </div>
+                    </div>
+                    <div class="map-container">
+                        <div id="leaflet-map" class="leaflet-map-container"></div>
+                        <div class="map-loading" id="map-loading">
+                            <div class="loading-spinner"></div>
+                            <p>Loading OpenStreetMap...</p>
+                        </div>
+                        <div class="attribution-notice">
+                            <small>© <a href="https://openstreetmap.org" target="_blank">OpenStreetMap</a> contributors</small>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Right Panel - Routes & Directions -->
+                <aside class="info-panel">
+                    <div class="panel-tabs">
+                        <button class="tab-btn active" data-tab="routes">Transit Routes</button>
+                        <button class="tab-btn" data-tab="directions">Directions</button>
+                        <button class="tab-btn" data-tab="setup">Setup</button>
+                    </div>
+                    
+                    <div class="tab-content active" id="routes-tab">
+                        <div class="routes-header">
+                            <h3>Available Routes</h3>
+                            <div class="route-stats" id="route-stats">Enable location to see routes</div>
+                        </div>
+                        <div class="routes-list" id="routes-list">
+                            <div class="empty-state">
+                                <div class="empty-state__icon">🚌</div>
+                                <p>Enable location to see transit routes from OpenStreetMap</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="tab-content" id="directions-tab">
+                        <div class="directions-form">
+                            <div class="form-group">
+                                <label class="form-label">From</label>
+                                <input type="text" id="directions-from" class="form-control" placeholder="Your location" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">To</label>
+                                <input type="text" id="directions-to" class="form-control" placeholder="Enter destination">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Travel Mode</label>
+                                <select class="form-control" id="travel-mode">
+                                    <option value="foot-walking">🚶 Walking</option>
+                                    <option value="cycling-regular">🚴 Cycling</option>
+                                    <option value="driving-car">🚗 Driving</option>
+                                </select>
+                            </div>
+                            <button class="btn btn--primary btn--full-width" id="get-directions">Get Directions</button>
+                        </div>
+                        <div class="directions-results" id="directions-results"></div>
+                    </div>
+
+                    <div class="tab-content" id="setup-tab">
+                        <div class="setup-info">
+                            <h3>🆓 100% Free APIs</h3>
+                            <div class="free-services">
+                                <div class="service-item">
+                                    <div class="service-icon">🗺️</div>
+                                    <div>
+                                        <strong>OpenStreetMap</strong>
+                                        <p>Free map tiles, no limits</p>
+                                    </div>
+                                    <span class="service-status status--success">✓</span>
+                                </div>
+                                <div class="service-item">
+                                    <div class="service-icon">📍</div>
+                                    <div>
+                                        <strong>Nominatim Geocoding</strong>
+                                        <p>Free address search</p>
+                                    </div>
+                                    <span class="service-status status--success">✓</span>
+                                </div>
+                                <div class="service-item">
+                                    <div class="service-icon">🚌</div>
+                                    <div>
+                                        <strong>Overpass API</strong>
+                                        <p>Free bus stop data</p>
+                                    </div>
+                                    <span class="service-status status--success">✓</span>
+                                </div>
+                                <div class="service-item">
+                                    <div class="service-icon">🧭</div>
+                                    <div>
+                                        <strong>OpenRouteService</strong>
+                                        <p>2000 requests/day free</p>
+                                    </div>
+                                    <span class="service-status" id="ors-status">⚙️</span>
+                                </div>
+                            </div>
+
+                            <div class="api-key-setup">
+                                <h4>Optional: OpenRouteService API Key</h4>
+                                <p>Get a free API key for directions (2000 requests/day):</p>
+                                <ol>
+                                    <li>Visit <a href="https://openrouteservice.org/dev/#/signup" target="_blank">openrouteservice.org/dev</a></li>
+                                    <li>Sign up for a free account</li>
+                                    <li>Get your API key from the dashboard</li>
+                                    <li>Enter it below (optional)</li>
+                                </ol>
+                                
+                                <div class="form-group">
+                                    <input type="text" id="ors-api-key" class="form-control" placeholder="Enter OpenRouteService API Key (optional)">
+                                    <button class="btn btn--secondary" id="save-ors-key">Save Key</button>
+                                </div>
+                                
+                                <div class="api-notice">
+                                    <strong>Note:</strong> The app works without this key, but directions will be limited.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Stop Details Modal -->
+    <div class="modal hidden" id="stop-modal">
+        <div class="modal-overlay" id="stop-modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modal-stop-title">Bus Stop Details</h3>
+                <button class="btn btn--secondary btn--sm" id="close-stop-modal">×</button>
+            </div>
+            <div class="modal-body" id="stop-modal-body">
+                <div class="loading">Loading stop information...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Directions Details Modal -->
+    <div class="modal hidden" id="directions-modal">
+        <div class="modal-overlay" id="directions-modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Route Details</h3>
+                <button class="btn btn--secondary btn--sm" id="close-directions-modal">×</button>
+            </div>
+            <div class="modal-body" id="directions-modal-body">
+                <div class="loading">Loading route details...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Action Button -->
+    <button class="fab" id="quick-search" title="Quick destination search">
+        🔍
+    </button>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
