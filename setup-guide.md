@@ -27,7 +27,7 @@
 3. Click "Save and Continue"
 4. Grant location permission when browser asks
 
-### 3. How to Use
+### 3. How to Use and what it contain
 
 #### **Real Location Detection**
 - Click "Enable Location" button
